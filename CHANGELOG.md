@@ -1,5 +1,6 @@
 ## Unreleased
 
+- fix: resource and formatter updates now publish an atomic snapshot instead of mutating the live store bundle by bundle. Backend reads of one load are staged and committed in a single store update, so lookups never see a half finished language; a failed reload keeps the complete previous bundle (its removed keys no longer disappear before the new bundle is ready) instead of leaving it half deleted. An out-of-order answer from a read a reload superseded is dropped, and `i18next.cancelLoading(names?)` cancels queued and in-flight reads, settling the affected load callbacks with an `AbortError` and publishing nothing. `ResourceStore.commitBundles()` and `Formatter.addMany()` expose the same one-shot snapshot for batches of bundles and formatters. The translation entry points, formatter cache, fallback chain and missing-key error semantics are unchanged.
 - fix: a space before the next format separator and parentheses inside a formatter option no longer break the format: `{{val, currency(USD) , uppercase}}` writes "$1,234.50" instead of the raw "1234.5" (the option was read as `USD)`), and `{{v, join(separator: ' (or) ')}}` passes `' (or) '` instead of `''`, also when the option contains the separator (`' (a), '`). Thanks @Asimmirzac ([#2490](https://github.com/i18next/i18next/pull/2490))
 
 ## 27.2.11

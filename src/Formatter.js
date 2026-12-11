@@ -141,6 +141,19 @@ class Formatter {
     this.formats[name.toLowerCase().trim()] = createCachedFormatter(fc);
   }
 
+  // Registers several formatters on one snapshot: the new map is built on a copy first and published
+  // with a single assignment, so every format() call runs against either the old set or the complete
+  // new one, never a mix while registration is in progress. `cached` wraps each entry the way
+  // addCached() wraps a single one.
+  addMany(formats, cached = false) {
+    const next = { ...this.formats };
+    Object.keys(formats || {}).forEach((name) => {
+      const fc = formats[name];
+      next[name.toLowerCase().trim()] = cached ? createCachedFormatter(fc) : fc;
+    });
+    this.formats = next;
+  }
+
   format(value, format, lng, options = {}) {
     if (!format) return value;
     if (value == null) return value;

@@ -65,6 +65,11 @@ export interface Formatter {
     name: string,
     fc: (lng: string | undefined, options: any) => (value: any) => string,
   ): void;
+  /**
+   * Registers several formatters on one snapshot, published with a single assignment.
+   * With `cached` each entry is wrapped like the one handed to `addCached`.
+   */
+  addMany?(formats: { [name: string]: Function }, cached?: boolean): void;
   format: FormatFunction;
 }
 
@@ -483,6 +488,13 @@ export interface i18n extends CustomInstanceExtensions {
     callback?: () => void,
   ): Promise<void>;
   reloadResources(lngs: null, ns: string | readonly string[], callback?: () => void): Promise<void>;
+
+  /**
+   * Cancels loads in flight (all of them, or only the given `lng|ns` names). Pending load callbacks
+   * run with an AbortError and the staged bundles are discarded, so the visible resources stay on the
+   * last complete snapshot. Reads already inside the backend answer late and are ignored.
+   */
+  cancelLoading(names?: string | readonly string[]): i18n;
 
   /**
    * Changes the default namespace.

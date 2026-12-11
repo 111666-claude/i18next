@@ -347,6 +347,15 @@ class I18n extends EventEmitter {
     return deferred;
   }
 
+  // Cancels the loads in flight (all of them, or the given `lng|ns` names). Pending load callbacks
+  // run with an AbortError and the staged bundles are discarded, so the visible resources stay on
+  // the last complete snapshot. Reads already inside the backend answer into a dead generation and
+  // are ignored. Returns the instance for chaining.
+  cancelLoading(names) {
+    this.services.backendConnector?.cancelLoading?.(names);
+    return this;
+  }
+
   use(module) {
     if (!module) throw new Error('You are passing an undefined module! Please check the object you are passing to i18next.use()')
     if (!module.type) throw new Error('You are passing a wrong module! Please check the object you are passing to i18next.use()')

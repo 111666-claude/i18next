@@ -139,6 +139,52 @@ class ResourceStore extends EventEmitter {
     this.emit('removed', lng, ns);
   }
 
+  // Publishes a set of bundles as one snapshot. Every bundle is staged on a copy first, so a throw
+  // while copying leaves the visible data untouched, and the visible tree changes with a single
+  // assignment: lookups never see a half applied batch. A bundle flagged `replace` (a reload) is
+  // swapped wholesale - keys removed upstream disappear - instead of being merged key by key into
+  // the live bundle, where a failed read would leave the old translation missing.
+  commitBundles(bundles) {
+    if (!bundles?.length) return;
+
+    // shallow copies of the two levels the commit rewrites; each language object is copied once,
+    // not once per bundle - a commit of thousands of bundles must stay O(bundles), not O(bundles^2)
+    const nextData = { ...this.data };
+    const nextLng = {};
+    const committed = [];
+
+    bundles.forEach(({ lng, ns, resources, replace }) => {
+      // same copy the single-bundle API makes, so the caller cannot mutate the store by its input
+      const pack = JSON.parse(JSON.stringify(resources));
+
+      // own-property access only: a language code from a request can name an inherited property
+      // ('hasOwnProperty'), and nextData starts as a plain object
+      if (!Object.prototype.hasOwnProperty.call(nextLng, lng)) {
+        const current = Object.prototype.hasOwnProperty.call(nextData, lng)
+          ? nextData[lng]
+          : undefined;
+        nextLng[lng] = current ? { ...current } : {};
+        nextData[lng] = nextLng[lng];
+      }
+
+      const existing = nextLng[lng][ns];
+      if (replace || existing === undefined) {
+        nextLng[lng][ns] = pack;
+      } else {
+        nextLng[lng][ns] = { ...existing, ...pack };
+      }
+
+      this.addNamespaces(ns);
+      committed.push({ lng, ns, resources: pack });
+    });
+
+    // the only mutation visible to lookups: getResource() reads this.data afterwards and sees
+    // either the whole snapshot or the previous one, never an intermediate state
+    this.data = nextData;
+
+    committed.forEach(({ lng, ns, resources }) => this.emit('added', lng, ns, resources));
+  }
+
   hasResourceBundle(lng, ns) {
     return this.getResource(lng, ns) !== undefined;
   }

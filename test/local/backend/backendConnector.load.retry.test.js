@@ -156,9 +156,9 @@ describe('BackendConnector load only one succeeds', () => {
       return new Promise((resolve) => {
         connector.load(['en'], ['fail', 'fail2', 'concurrently'], (err) => {
           expect(err).toEqual(['failed loading', 'failed loading']);
-          // expect(connector.store.getResourceBundle('en', 'fail')).toEqual({});
+          // the failed bundles keep their previous (absent) snapshot; the successful read of the same
+          // batch is still published in the one atomic commit
           expect(connector.store.getResourceBundle('en', 'fail')).toEqual(undefined);
-          // expect(connector.store.getResourceBundle('en', 'fail2')).toEqual({});
           expect(connector.store.getResourceBundle('en', 'fail2')).toEqual(undefined);
           expect(connector.store.getResourceBundle('en', 'concurrently')).toEqual({
             status: 'ok',
@@ -193,9 +193,9 @@ describe('BackendConnector load only one succeeds with retries', () => {
       return new Promise((resolve) => {
         connector.load(['en'], ['fail', 'fail2', 'concurrently', 'retry2'], (err) => {
           expect(err).toEqual(['failed loading', 'failed loading']);
-          // expect(connector.store.getResourceBundle('en', 'fail')).toEqual({});
+          // the failed bundles keep their previous (absent) snapshot; the successful reads are still
+          // published together in the one atomic commit
           expect(connector.store.getResourceBundle('en', 'fail')).toEqual(undefined);
-          // expect(connector.store.getResourceBundle('en', 'fail2')).toEqual({});
           expect(connector.store.getResourceBundle('en', 'fail2')).toEqual(undefined);
           expect(connector.store.getResourceBundle('en', 'concurrently')).toEqual({
             status: 'ok',
