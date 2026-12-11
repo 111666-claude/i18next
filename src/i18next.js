@@ -530,6 +530,14 @@ class I18n extends EventEmitter {
   //       See the v25.8.19 selector rule in `src/selector.js`.
   getFixedT(lng, ns, keyPrefix, fixedOpts) {
     const scopeNs = fixedOpts?.scopeNs;
+    // pinSnapshot: bind this t to the language snapshot active when it is created (a render's t). Every
+    // lookup then reads through that immutable root, so a hot language switch landing while the render
+    // is still in flight cannot mix two resource versions into it. The root is only captured, not copied:
+    // committing a snapshot replaces the store root and leaves the pinned one untouched.
+    const pin = fixedOpts?.pinSnapshot;
+    // the store only exists after init(); pinning before that resolves to no root and behaves like a
+    // normal fixedT until init builds the store
+    const pinnedRoot = pin && this.store ? this.store.getSnapshot() : undefined;
     const fixedT = (key, opts, ...rest) => {
       let o;
       if (typeof opts !== 'object') {
@@ -545,6 +553,8 @@ class I18n extends EventEmitter {
       const explicitCallNs = o.ns !== undefined && o.ns !== null;
       o.ns = o.ns || fixedT.ns;
       if (o.keyPrefix !== '') o.keyPrefix = o.keyPrefix || keyPrefix || fixedT.keyPrefix;
+      // a per-call snapshot root wins over the one captured when this t was bound
+      if (pinnedRoot !== undefined && o.snapshot === undefined) o.snapshot = pinnedRoot;
 
       // keysFromSelector must be called after o.ns is resolved above, so that namespace
       // rewriting uses the effective namespace (e.g. the one fixed by getFixedT) rather
@@ -587,6 +597,21 @@ class I18n extends EventEmitter {
       return '';
     }
     return this.translator.translate(...args);
+  }
+
+  // Atomic language snapshot API. getSnapshot() returns the immutable resource root currently visible;
+  // pinSnapshot() makes this instance's t resolve against it until releaseSnapshot(), so a render that
+  // pinned before a hot language switch keeps one coherent version instead of mixing old and new bundles.
+  getSnapshot() {
+    return this.store?.getSnapshot();
+  }
+
+  pinSnapshot(snapshot) {
+    return this.translator?.pinSnapshot(snapshot);
+  }
+
+  releaseSnapshot() {
+    this.translator?.releaseSnapshot();
   }
 
   exists(...args) {

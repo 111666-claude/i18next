@@ -42,6 +42,22 @@ class Translator extends EventEmitter {
     if (lng) this.language = lng;
   }
 
+  // Pin (or release) the immutable resource root lookups read through. A pinned translator keeps
+  // resolving against the snapshot taken at pin time even after a later language switch commits a new
+  // store root, so one render observes exactly one language version. Returns the snapshot root.
+  pinSnapshot(snapshot) {
+    this.snapshot = snapshot === undefined ? this.resourceStore.getSnapshot() : snapshot;
+    return this.snapshot;
+  }
+
+  releaseSnapshot() {
+    this.snapshot = undefined;
+  }
+
+  getSnapshot() {
+    return this.snapshot || this.resourceStore.getSnapshot();
+  }
+
   exists(key, o = { interpolation: {} }) {
     const opt = { ...o };
     if (key == null) return false;
@@ -111,6 +127,20 @@ class Translator extends EventEmitter {
     if (typeof opt === 'object') opt = { ...opt };
     if (!opt) opt = {};
 
+    // A t bound with pinSnapshot passes the captured root per call. Swap the read root for this
+    // translation (and its nested translations) and restore it afterwards, so a shared translator's
+    // other callers keep reading the live store.
+    const pinnedSnapshot = opt.snapshot ?? this.snapshot;
+    const previousSnapshot = this.snapshot;
+    if (pinnedSnapshot !== undefined) this.snapshot = pinnedSnapshot;
+    try {
+      return this._translate(keys, opt, lastKey);
+    } finally {
+      this.snapshot = previousSnapshot;
+    }
+  }
+
+  _translate(keys, opt, lastKey) {
     // non valid keys handling
     if (keys == null /* || keys === '' */) return '';
     if (typeof keys === 'function') keys = keysFromSelector(keys, { ...this.options, ...opt });
@@ -639,7 +669,9 @@ class Translator extends EventEmitter {
 
   getResource(code, ns, key, options = {}) {
     if (this.i18nFormat?.getResource) return this.i18nFormat.getResource(code, ns, key, options);
-    return this.resourceStore.getResource(code, ns, key, options);
+    // a render that pinned a language snapshot reads through its immutable root, so a language switch
+    // committing a new root mid-render cannot mix two versions into one result
+    return this.resourceStore.getResource(code, ns, key, options, this.snapshot);
   }
 
   getUsedParamsDetails(options = {}) {

@@ -56,6 +56,20 @@ export class ResourceStore {
    * Subscribe to an event, but only once. The listener is removed after the first call.
    */
   once(event: 'added' | 'removed', callback: (lng: string, ns: string) => void): this;
+
+  /**
+   * Applies every bundle of one backend load in a single atomic root replacement. Readers that pinned
+   * a snapshot keep the previous root, so a render never observes a half-loaded language.
+   */
+  commitResourceBundles(
+    bundles: readonly { lng: string; ns: string; resources: Resource[string][string] }[],
+  ): void;
+
+  /**
+   * Returns the immutable resource root currently visible. Later commits replace rather than mutate
+   * it, so the returned object stays a stable snapshot of the whole language pack.
+   */
+  getSnapshot(): Resource;
 }
 
 export interface Formatter {
@@ -390,7 +404,7 @@ export interface i18n extends CustomInstanceExtensions {
     lng: string | readonly string[] | null,
     ns: Ns,
     keyPrefix: TKPrefixFn,
-    fixedOpts?: { scopeNs?: readonly string[] },
+    fixedOpts?: { scopeNs?: readonly string[]; pinSnapshot?: boolean },
   ): TFunction<ActualNs, TKPrefixFn>;
 
   getFixedT<
@@ -403,15 +417,33 @@ export interface i18n extends CustomInstanceExtensions {
           lng: string | readonly string[],
           ns?: Ns,
           keyPrefix?: TKPrefix | (($: any) => any),
-          fixedOpts?: { scopeNs?: readonly string[] },
+          fixedOpts?: { scopeNs?: readonly string[]; pinSnapshot?: boolean },
         ]
       | [
           lng: null,
           ns: Ns,
           keyPrefix?: TKPrefix | (($: any) => any),
-          fixedOpts?: { scopeNs?: readonly string[] },
+          fixedOpts?: { scopeNs?: readonly string[]; pinSnapshot?: boolean },
         ]
   ): TFunction<ActualNs, TKPrefix>;
+
+  /**
+   * Returns the immutable resource root currently visible. A later language switch or reload replaces
+   * the root instead of mutating it, so the returned object stays a stable snapshot of every bundle.
+   */
+  getSnapshot(): Resource;
+
+  /**
+   * Pins this instance's `t` lookups to one immutable snapshot root until `releaseSnapshot()` is
+   * called. A render pinned before a hot switch keeps one coherent language version instead of
+   * mixing old and new bundles. Returns the pinned root.
+   */
+  pinSnapshot(snapshot?: Resource): Resource;
+
+  /**
+   * Releases a snapshot pinned with `pinSnapshot()`, so lookups read the live store again.
+   */
+  releaseSnapshot(): void;
 
   /**
    * Changes the language. The callback will be called as soon translations were loaded or an error occurs while loading.
@@ -726,6 +758,9 @@ export const setDefaultNamespace: i18n['setDefaultNamespace'];
 export const hasLoadedNamespace: i18n['hasLoadedNamespace'];
 export const loadNamespaces: i18n['loadNamespaces'];
 export const loadLanguages: i18n['loadLanguages'];
+export const getSnapshot: i18n['getSnapshot'];
+export const pinSnapshot: i18n['pinSnapshot'];
+export const releaseSnapshot: i18n['releaseSnapshot'];
 
 export declare const keyFromSelector: KeyFromSelectorFn;
 

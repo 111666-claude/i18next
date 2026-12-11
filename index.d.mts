@@ -58,6 +58,9 @@ export const setDefaultNamespace: i18n['setDefaultNamespace'];
 export const hasLoadedNamespace: i18n['hasLoadedNamespace'];
 export const loadNamespaces: i18n['loadNamespaces'];
 export const loadLanguages: i18n['loadLanguages'];
+export const getSnapshot: i18n['getSnapshot'];
+export const pinSnapshot: i18n['pinSnapshot'];
+export const releaseSnapshot: i18n['releaseSnapshot'];
 
 export declare const keyFromSelector: KeyFromSelectorFn;
 
